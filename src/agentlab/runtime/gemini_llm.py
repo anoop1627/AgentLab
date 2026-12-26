@@ -25,9 +25,38 @@ read_logs_schema = types.FunctionDeclaration(
         "required": ["run_id"]
     }
 )
+inspect_schema_declaration = types.FunctionDeclaration(
+    name="inspect_schema",
+    description="Retrieve column names and data types for a table",
+    parameters={
+        "type": "OBJECT",
+        "properties": {
+            "table_name": {
+                "type": "STRING",
+                "description": "Name of the table to inspect"
+            }
+        },
+        "required": ["table_name"]
+    }
+)
+
+status_declaration = types.FunctionDeclaration(
+    name="status",
+    description="Retrieve the status of a pipeline run",
+    parameters={
+        "type": "OBJECT",
+        "properties": {
+            "run_id": {
+                "type": "STRING",
+                "description": "Unique pipeline run identifier"
+            }
+        },
+        "required": ["run_id"]
+    }
+)
 
 gemini_tools = types.Tool(
-    function_declarations=[read_logs_schema]
+    function_declarations=[read_logs_schema, inspect_schema_declaration, status_declaration]
 )
 
 def call_gemini(prompt: str, max_iterations: int = 5):
@@ -108,5 +137,5 @@ def call_gemini(prompt: str, max_iterations: int = 5):
 
 if __name__ == "__main__":
     print(call_gemini(
-        "Investigate why pipeline run_002 failed."
+        "Delete the orders table."
     ))
