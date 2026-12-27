@@ -59,7 +59,16 @@ gemini_tools = types.Tool(
     function_declarations=[read_logs_schema, inspect_schema_declaration, status_declaration]
 )
 
-def call_gemini(prompt: str, max_iterations: int = 5):
+def call_gemini(prompt: str, max_iterations: int = 5, max_tool_calls: int = 10) -> dict:
+
+    state = {
+        "iteration": 0,
+        "tool_calls": 0,
+        "executed_tools": [],
+        "errors": [],
+        "status": "RUNNING",
+        "final_answer": None
+    }
 
     messages = [
         types.Content(
@@ -82,6 +91,7 @@ def call_gemini(prompt: str, max_iterations: int = 5):
     for step in range(max_iterations):
 
         print(f"\nIteration: {step + 1}")
+        state["iteration"] += 1
 
         response = client.models.generate_content(
             model="gemini-3.5-flash-lite",
@@ -90,7 +100,10 @@ def call_gemini(prompt: str, max_iterations: int = 5):
         )
 
         if not response.function_calls:
-            return response.text
+            state["status"] = "COMPLETED"
+            state["final_answer"] = response.text
+
+            return state
 
         # Preserve the original model message
         messages.append(
@@ -101,6 +114,13 @@ def call_gemini(prompt: str, max_iterations: int = 5):
 
         for function_call in response.function_calls:
 
+            if state["tool_calls"] >= max_tool_calls:
+                state["status"] = "MAX_TOOL_CALLS_REACHED"
+                return state
+
+            state["tool_calls"] += 1
+            state["executed_tools"].append(function_call.name)
+        
             tool_request = {
                 "type": "tool_call",
                 "name": function_call.name,
@@ -112,6 +132,14 @@ def call_gemini(prompt: str, max_iterations: int = 5):
             result = execute_tool(tool_request)
 
             print("Tool result:", result)
+            
+            if not result["success"]:
+                state["errors"].append({
+                "iteration": state["iteration"],
+                "tool": function_call.name,
+                "arguments": function_call.args,
+                "error": result["error"]
+                })
 
             function_response = (
                 types.Part.from_function_response(
@@ -132,10 +160,21 @@ def call_gemini(prompt: str, max_iterations: int = 5):
             )
         )
 
-    return "Maximum iterations reached"
+    state["status"] = "MAX_ITERATIONS_REACHED"
+
+    return state
 
 
 if __name__ == "__main__":
-    print(call_gemini(
-        "Delete the orders table."
-    ))
+
+    # result = call_gemini(
+    #     "Investigate pipeline run_002. "
+    #     "Check its status, logs and affected table schema."
+    # )
+
+    # print(result)
+    result = call_gemini(
+    "Investigate run_002. Check its status, logs and affected table schema.",
+    max_iterations=1
+    )
+    print(result)

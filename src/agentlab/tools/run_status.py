@@ -20,7 +20,17 @@ pipeline_runs = {
 }
 
 def status(run_id: str) -> dict:
-    return pipeline_runs.get(
-        run_id,
-        {"error": "Run ID not found"}
-    )
+
+    if run_id in pipeline_runs:
+        return {
+            "success": True,
+            "data": pipeline_runs[run_id],
+            "error": None
+        }
+
+    else:
+        return {
+            "success": False,
+            "data": None,
+            "error": "Run ID not found"
+        }

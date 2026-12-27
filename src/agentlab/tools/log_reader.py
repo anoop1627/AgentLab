@@ -10,9 +10,21 @@ pipeline_logs = {
     "run_003": "SUCCESS: Pipeline completed"
 }
 
-def read_logs(run_id: str) -> str:
-    result = pipeline_logs.get(run_id, "Run ID not found")
-    return result
+def read_logs(run_id: str) -> dict:
+
+    if run_id in pipeline_logs:
+        return {
+            "success": True,
+            "data": pipeline_logs[run_id],
+            "error": None
+        }
+
+    else:
+        return {
+            "success": False,
+            "data": None,
+            "error": "Run ID not found"
+        }
 
 
 if __name__ == "__main__":
