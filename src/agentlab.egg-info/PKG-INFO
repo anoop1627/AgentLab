@@ -1,0 +1,9 @@
+Metadata-Version: 2.4
+Name: agentlab
+Version: 0.1.0
+Summary: Multi-Agent Orchestration and Evaluation Platform for Data Engineering
+Requires-Python: >=3.11
+Requires-Dist: google-genai
+Requires-Dist: python-dotenv
+Provides-Extra: dev
+Requires-Dist: pytest; extra == "dev"
