@@ -1,4 +1,5 @@
 import os
+import json
 from urllib import response
 from dotenv import load_dotenv
 from google import genai
@@ -60,6 +61,29 @@ gemini_tools = types.Tool(
     function_declarations=[read_logs_schema, inspect_schema_declaration, status_declaration]
 )
 
+def normalize_json_text(text: str) -> str:
+
+    text = text.strip()
+
+    decoder = json.JSONDecoder()
+
+    for index, char in enumerate(text):
+
+        if char != "{":
+            continue
+
+        try:
+            parsed, end = decoder.raw_decode(text[index:])
+
+            if isinstance(parsed, dict):
+                if not text[index + end:].strip():
+                    return text[index:index + end]
+
+        except json.JSONDecodeError:
+            continue
+
+    return text
+
 def normalize_response(response):
 
     if response.function_calls:
@@ -88,7 +112,25 @@ def normalize_response(response):
 
 class GeminiAdapter:
 
-    def __init__(self, prompt):
+    def __init__(self, prompt, output_schema=None):
+
+        self.output_schema = output_schema
+
+        if output_schema is not None:
+
+            schema = json.dumps(
+                output_schema.model_json_schema(),
+                indent=2
+            )
+
+            prompt += (
+                "\n\nUse the available tools to investigate "
+                "the incident before answering."
+                "\nWhen your investigation is complete, "
+                "return only valid JSON matching this schema."
+                "\nDo not include Markdown or code fences."
+                f"\n\nJSON Schema:\n{schema}"
+            )
 
         self.messages = [
             types.Content(
@@ -114,7 +156,18 @@ class GeminiAdapter:
 
         self.messages.append(response.candidates[0].content)
 
-        return normalize_response(response)
+        normalized = normalize_response(response)
+
+        if (
+            self.output_schema is not None
+            and normalized["type"] == "final_answer"
+            and isinstance(normalized["content"], str)
+        ):
+            normalized["content"] = normalize_json_text(
+                normalized["content"]
+            )
+
+        return normalized
 
     def add_tool_results(self, tool_results):
 
@@ -245,23 +298,23 @@ class GeminiAdapter:
 
 if __name__ == "__main__":
 
-    # result = call_gemini(
-    #     "Investigate pipeline run_002. "
-    #     "Check its status, logs and affected table schema."
-    # )
+    from agentlab.dataops.contracts import Diagnosis
 
-    # print(result)
-    # result = call_gemini(
-    # "Investigate run_002. Check its status, logs and affected table schema.",
-    # max_iterations=5, max_tool_calls=10
-    # )
-    # print(result)
     adapter = GeminiAdapter(
-        "Investigate pipeline run_002. Check its execution "
-        "status, examine its logs and verify the schema "
-        "of the affected table before recommending a solution."
+        prompt=(
+            "Investigate pipeline run_002. Check its "
+            "execution status, examine its logs and "
+            "verify the schema of the affected table "
+            "before recommending a solution. "
+            "Do not assume that differently named "
+            "columns have equivalent business meanings."
+        ),
+        output_schema=Diagnosis
     )
 
-    result = run_agent(adapter)
+    result = run_agent(
+        adapter,
+        output_schema=Diagnosis
+    )
 
-    print(result)
+    print(json.dumps(result, indent=2))

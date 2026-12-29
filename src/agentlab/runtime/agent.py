@@ -1,10 +1,13 @@
 from agentlab.runtime.tool_registry import execute_tool
+from pydantic import ValidationError
+from agentlab.runtime.contracts import response_validator
 
 
 def run_agent(
     adapter,
     max_iterations: int = 5,
-    max_tool_calls: int = 10
+    max_tool_calls: int = 10,
+    output_schema=None
 ):
 
     state = {
@@ -20,14 +23,60 @@ def run_agent(
 
         state["iteration"] += 1
 
-        response = adapter.generate_response()
+        raw_response = adapter.generate_response()
 
-        if response["type"] == "final_answer":
+        try:
+            validated_response = response_validator.validate_python(
+                raw_response
+            )
 
-            state["status"] = "COMPLETED"
-            state["final_answer"] = response["content"]
+            response = validated_response.model_dump()
+
+        except ValidationError as e:
+
+            state["errors"].append({
+                "iteration": state["iteration"],
+                "error": str(e)
+            })
+
+            state["status"] = "INVALID_MODEL_RESPONSE"
 
             return state
+
+        
+        if response["type"] == "final_answer":
+
+            content = response["content"]
+
+            if output_schema is not None:
+
+                try:
+                    validated_output = (
+                        output_schema.model_validate_json(content)
+                    )
+
+                    state["final_answer"] = (
+                        validated_output.model_dump()
+                    )
+
+                except ValidationError as e:
+
+                    state["errors"].append({
+                        "iteration": state["iteration"],
+                        "error": str(e)
+                    })
+
+                    state["status"] = "INVALID_FINAL_OUTPUT"
+
+                    return state
+
+            else:
+                state["final_answer"] = content
+
+            state["status"] = "COMPLETED"
+
+            return state
+
 
         if response["type"] == "tool_call":
 
